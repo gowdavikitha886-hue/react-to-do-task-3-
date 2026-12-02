@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>React To-Do List | Vikitha A S</title>
+
+  <!--
+    React To-Do List: a single-file React 18 app.
+    HOW TO RUN: just open this file in a browser (internet needed for React and fonts).
+
+    REACT CONCEPTS SHOWN
+    - Components and props ........ App, TaskForm, FilterBar, TaskItem
+    - State (useState) ............ tasks, filter, input text, edit mode
+    - Side effects (useEffect) .... save tasks to localStorage, focus the edit box
+    - Refs (useRef) ............... focus the input when editing starts
+    - Derived data (useMemo) ...... visible tasks and counts
+    - Lists and keys .............. tasks.map(... key={task.id})
+    - Controlled inputs ........... value + onChange
+    - Conditional rendering ....... edit mode vs view mode, empty states, errors
+    - Lifting state up ............ App owns the data; children call handler props
+  -->
+
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #e9eff5;
+      --card: #ffffff;
+      --ink: #1d2433;
+      --muted: #66728a;
+      --line: #d9e1ea;
+      --teal: #0f766e;
+      --teal-dark: #0b5953;
+      --danger: #b42318;
+      --soft: #f3f7fa;
+    }
+    :root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+      font-family: "DM Sans", system-ui, sans-serif; line-height: 1.5;
+      display: flex; justify-content: center; padding: 2.5rem 1rem;
+    }
+    :focus-visible { outline: 3px solid #f2b84b; outline-offset: 2px; }
+    .app { width: 100%; max-width: 640px; }
+
+    header { margin-bottom: 1.25rem; }
+    header h1 { font-family: "DM Serif Display", Georgia, serif; font-weight: 400; font-size: clamp(2rem, 6vw, 2.8rem); margin: 0; line-height: 1.1; }
+    header p { margin: .35rem 0 0; color: var(--muted); }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; }
+
+    /* Add form */
+    .add-row { display: flex; gap: .6rem; }
+    .field { flex: 1; min-width: 0; font: inherit; padding: .65rem .85rem; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+    .field:focus { border-color: var(--teal); }
+    .field[aria-invalid="true"] { border-color: var(--danger); }
+    .error { color: var(--danger); font-size: .88rem; margin: .4rem 0 0; width: 100%; }
+
+    .btn { font: inherit; font-weight: 700; border-radius: 8px; padding: .55rem 1rem; cursor: pointer; border: 1.5px solid transparent; }
+    .btn.primary { background: var(--teal); color: #fff; }
+    .btn.primary:hover { background: var(--teal-dark); }
+    .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+    .btn.ghost:hover { border-color: var(--ink); }
+    .btn.danger { background: transparent; color: var(--danger); border-color: transparent; }
+    .btn.danger:hover { border-color: var(--danger); }
+    .btn.small { padding: .3rem .7rem; font-size: .9rem; }
+
+    /* Filters */
+    .filters { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1.25rem 0 .75rem; }
+    .chip { font: inherit; font-weight: 600; font-size: .92rem; padding: .3rem .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+    .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+    /* Task list */
+    ul.tasks { list-style: none; margin: 0; padding: 0; }
+    .task { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem .25rem; border-bottom: 1px solid var(--line); }
+    .task:last-child { border-bottom: 0; }
+    .check { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; cursor: pointer; }
+    .check input { width: 1.2rem; height: 1.2rem; accent-color: var(--teal); flex: none; }
+    .text { overflow-wrap: anywhere; }
+    .task.done .text { text-decoration: line-through; color: var(--muted); }
+    .actions { display: flex; gap: .25rem; flex: none; }
+    .edit-row { display: flex; flex-wrap: wrap; gap: .5rem; width: 100%; align-items: center; }
+
+    .empty { text-align: center; color: var(--muted); padding: 1.75rem .5rem; margin: 0; }
+
+    .summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; padding-top: .9rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+
+    footer { text-align: center; color: var(--muted); font-size: .9rem; margin-top: 1.5rem; }
+    footer strong { color: var(--ink); }
+
+    @media (max-width: 480px) {
+      .add-row { flex-direction: column; }
+      .task { align-items: flex-start; flex-direction: column; }
+      .actions { align-self: flex-end; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="root"><p style="padding:2rem">Loading the app… (this needs an internet connection to fetch React)</p></div>
+
+  <script>
+"use strict";
+const { useState, useEffect, useMemo, useRef } = React;
+const STORAGE_KEY = 'react-todo-vikitha';
+const starterTasks = [
+    { id: 'a1', text: 'Read the React docs on components and props', done: true },
+    { id: 'a2', text: 'Build this to-do list', done: false },
+    { id: 'a3', text: 'Edit or delete these example tasks', done: false }
+];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// Load saved tasks once, when the app first renders
+function loadTasks() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : starterTasks;
+    }
+    catch (e) {
+        return starterTasks;
+    }
+}
+// ---------- Component: form to add a task ----------
+function TaskForm({ onAdd }) {
+    const [text, setText] = useState('');
+    const [error, setError] = useState('');
+    function handleSubmit(e) {
+        e.preventDefault();
+        const value = text.trim();
+        if (value.length < 2) {
+            setError('Write a task with at least 2 characters.');
+            return;
+        }
+        onAdd(value); // tell the parent (App) to add it
+        setText('');
+        setError('');
+    }
+    return (React.createElement("form", { onSubmit: handleSubmit, noValidate: true },
+        React.createElement("div", { className: "add-row" },
+            React.createElement("input", { className: "field", value: text, onChange: e => { setText(e.target.value); if (error)
+                    setError(''); }, placeholder: "What do you need to do?", "aria-label": "New task", "aria-invalid": error ? 'true' : 'false', maxLength: 120 }),
+            React.createElement("button", { type: "submit", className: "btn primary" }, "Add task")),
+        error && React.createElement("p", { className: "error", role: "alert" }, error)));
+}
+// ---------- Component: filter buttons ----------
+function FilterBar({ filter, onChange, counts }) {
+    const options = [
+        { key: 'all', label: 'All (' + counts.all + ')' },
+        { key: 'active', label: 'To do (' + counts.active + ')' },
+        { key: 'done', label: 'Done (' + counts.done + ')' }
+    ];
+    return (React.createElement("div", { className: "filters", role: "group", "aria-label": "Filter tasks" }, options.map(o => (React.createElement("button", { key: o.key, className: "chip", "aria-pressed": filter === o.key, onClick: () => onChange(o.key) }, o.label)))));
+}
+// ---------- Component: one task (view mode or edit mode) ----------
+function TaskItem({ task, onToggle, onDelete, onSave }) {
+    const [isEditing, setIsEditing] = useState(false);
+    const [draft, setDraft] = useState(task.text);
+    const [error, setError] = useState('');
+    const inputRef = useRef(null);
+    // Move the cursor into the box as soon as edit mode starts
+    useEffect(() => {
+        if (isEditing && inputRef.current)
+            inputRef.current.focus();
+    }, [isEditing]);
+    function startEdit() { setDraft(task.text); setError(''); setIsEditing(true); }
+    function cancel() { setIsEditing(false); setError(''); }
+    function save() {
+        const value = draft.trim();
+        if (value.length < 2) {
+            setError('A task needs at least 2 characters.');
+            return;
+        }
+        onSave(task.id, value);
+        setIsEditing(false);
+    }
+    function handleKey(e) {
+        if (e.key === 'Enter')
+            save();
+        if (e.key === 'Escape')
+            cancel();
+    }
+    return (React.createElement("li", { className: 'task' + (task.done ? ' done' : '') }, isEditing ? (React.createElement("div", { className: "edit-row" },
+        React.createElement("input", { ref: inputRef, className: "field", value: draft, onChange: e => setDraft(e.target.value), onKeyDown: handleKey, "aria-label": "Edit task text", "aria-invalid": error ? 'true' : 'false', maxLength: 120 }),
+        React.createElement("button", { className: "btn primary small", onClick: save }, "Save"),
+        React.createElement("button", { className: "btn ghost small", onClick: cancel }, "Cancel"),
+        error && React.createElement("p", { className: "error", role: "alert" }, error))) : (React.createElement(React.Fragment, null,
+        React.createElement("label", { className: "check" },
+            React.createElement("input", { type: "checkbox", checked: task.done, onChange: () => onToggle(task.id) }),
+            React.createElement("span", { className: "text" }, task.text)),
+        React.createElement("div", { className: "actions" },
+            React.createElement("button", { className: "btn ghost small", onClick: startEdit, "aria-label": 'Edit ' + task.text }, "Edit"),
+            React.createElement("button", { className: "btn danger small", onClick: () => onDelete(task.id), "aria-label": 'Delete ' + task.text }, "Delete"))))));
+}
+// ---------- Root component: owns all the data ----------
+function App() {
+    const [tasks, setTasks] = useState(loadTasks);
+    const [filter, setFilter] = useState('all');
+    // Save to localStorage every time the task list changes
+    useEffect(() => {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        }
+        catch (e) { }
+    }, [tasks]);
+    // Create / update / delete: always return a NEW array so React re-renders
+    const addTask = text => setTasks(prev => [{ id: uid(), text, done: false }, ...prev]);
+    const toggleTask = id => setTasks(prev => prev.map(t => t.id === id ? { ...t, done: !t.done } : t));
+    const saveTask = (id, text) => setTasks(prev => prev.map(t => t.id === id ? { ...t, text } : t));
+    const deleteTask = id => setTasks(prev => prev.filter(t => t.id !== id));
+    const clearDone = () => setTasks(prev => prev.filter(t => !t.done));
+    // Derived values: recalculated only when tasks or filter change
+    const counts = useMemo(() => {
+        const done = tasks.filter(t => t.done).length;
+        return { all: tasks.length, done, active: tasks.length - done };
+    }, [tasks]);
+    const visible = useMemo(() => {
+        if (filter === 'active')
+            return tasks.filter(t => !t.done);
+        if (filter === 'done')
+            return tasks.filter(t => t.done);
+        return tasks;
+    }, [tasks, filter]);
+    const emptyMessage = {
+        all: 'No tasks yet. Add your first one above.',
+        active: 'Nothing left to do. Nice work!',
+        done: 'No completed tasks yet.'
+    }[filter];
+    const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+    return (React.createElement("div", { className: "app" },
+        React.createElement("header", null,
+            React.createElement("h1", null, "My tasks"),
+            React.createElement("p", null, today)),
+        React.createElement("main", { className: "card" },
+            React.createElement(TaskForm, { onAdd: addTask }),
+            React.createElement(FilterBar, { filter: filter, onChange: setFilter, counts: counts }),
+            visible.length === 0 ? (React.createElement("p", { className: "empty" }, emptyMessage)) : (React.createElement("ul", { className: "tasks" }, visible.map(task => (React.createElement(TaskItem, { key: task.id, task: task, onToggle: toggleTask, onDelete: deleteTask, onSave: saveTask }))))),
+            React.createElement("div", { className: "summary" },
+                React.createElement("span", { "aria-live": "polite" },
+                    counts.active,
+                    " ",
+                    counts.active === 1 ? 'task' : 'tasks',
+                    " left"),
+                counts.done > 0 && (React.createElement("button", { className: "btn ghost small", onClick: clearDone }, "Clear completed")))),
+        React.createElement("footer", null,
+            "Built with React by ",
+            React.createElement("strong", null, "Vikitha A S"),
+            ", AIML student")));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App, null));
+  </script>
+</body>
+</html>
